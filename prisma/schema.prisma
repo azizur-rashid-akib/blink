@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Theme {
+  MIDNIGHT
+  FOREST
+  AURORA
+  OCEAN
+  SUNSET
+  GRAPHITE
+  NEON
+  LAVENDER
+}
+
+model User {
+  id           String        @id @default(cuid())
+  username     String        @unique @db.VarChar(20)
+  hashedPin    String        @map("hashed_pin") @db.VarChar(100)
+  displayName  String?       @map("display_name") @db.VarChar(50)
+  bio          String?       @db.VarChar(160)
+  theme        Theme         @default(MIDNIGHT)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  lastSeen     DateTime      @default(now()) @map("last_seen")
+  participants Participant[]
+  sentMessages Message[]     @relation("SentMessages")
+
+  @@index([username])
+  @@index([lastSeen])
+  @@map("users")
+}
+
+model Conversation {
+  id           String        @id @default(cuid())
+  directKey    String        @unique @map("direct_key") @db.VarChar(80)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  participants Participant[]
+  messages     Message[]
+
+  @@index([updatedAt])
+  @@map("conversations")
+}
+
+model Participant {
+  conversationId String       @map("conversation_id")
+  userId         String       @map("user_id")
+  joinedAt       DateTime     @default(now()) @map("joined_at")
+  lastReadAt     DateTime?    @map("last_read_at")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("participants")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String       @map("conversation_id")
+  senderId       String       @map("sender_id")
+  content        String       @db.VarChar(4000)
+  clientId       String?      @map("client_id") @db.VarChar(64)
+  createdAt      DateTime     @default(now()) @map("created_at")
+  seenAt         DateTime?    @map("seen_at")
+  expiresAt      DateTime?    @map("expires_at")
+  replyToId      String?      @map("reply_to_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo        Message?     @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies        Message[]    @relation("MessageReplies")
+
+  @@unique([senderId, clientId])
+  @@index([conversationId, createdAt])
+  @@index([expiresAt])
+  @@index([senderId])
+  @@map("messages")
+}
